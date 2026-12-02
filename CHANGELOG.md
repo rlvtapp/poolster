@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.5.2](https://github.com/rlvtapp/poolster/compare/v0.5.1...v0.5.2) (2026-12-02)
+
+
+### Changed
+
+- Resource method names drop the resource's name wherever it follows the verb,
+  not only at the end: `requestCampaignReview` on `campaigns` is
+  `requestReview`, `listWebhookDeliveries` on `webhooks` is `listDeliveries`,
+  `getPageMarkdown` on `pages` is `getMarkdown`.
+- With `nested` grouping, a second-level resource also drops its area:
+  `client.pages.comments.listPageComments()` is `client.pages.comments.list()`.
+- A resource's collection under a parent reads `listForContact` (was
+  `listContact`) for `/contacts/{id}/notes`; an action on a parent
+  (`/domains/{id}/verify`) keeps its plain name (`verifyDomain`).
+
 ## [0.5.1](https://github.com/rlvtapp/poolster/compare/v0.5.0...v0.5.1) (2026-12-02)
 
 ### Added
