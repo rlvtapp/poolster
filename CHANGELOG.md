@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.2](https://github.com/rlvtapp/poolster/compare/v0.5.1...v0.5.2) (2026-12-02)
+
+
+### Bug Fixes
+
+* method names drop the resource's name wherever it follows the verb ([04e6713](https://github.com/rlvtapp/poolster/commit/04e6713b8adbd978e11d6d0cf8ee1c3247207c1a))
+
 ## [0.5.1](https://github.com/rlvtapp/poolster/compare/v0.5.0...v0.5.1) (2026-12-02)
 
 ### Added
