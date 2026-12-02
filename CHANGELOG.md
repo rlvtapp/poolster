@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [0.5.1](https://github.com/rlvtapp/poolster/compare/v0.5.0...v0.5.1) (2026-12-02)
 
 ### Added
 
@@ -33,18 +33,6 @@
 - TypeScript fixtures type-check when a schema has a JSON Schema `examples`
   array or an object example: fixture constraints accept any JSON annotation
   value (examples never constrained generation).
-
-## [0.5.1](https://github.com/rlvtapp/poolster/compare/v0.5.0...v0.5.1) (2026-12-02)
-
-
-### Features
-
-* SDK grouping setting, one method-naming rule, OpenAPI webhooks as models ([0a5ff13](https://github.com/rlvtapp/poolster/commit/0a5ff13f68369a9fd4c0fb6585f14ae3373a597d))
-
-
-### Miscellaneous Chores
-
-* release 0.5.1 ([51ff89f](https://github.com/rlvtapp/poolster/commit/51ff89f687467a8f7e35f55ab002082811c20653))
 
 ## [0.5.0](https://github.com/rlvtapp/poolster/compare/v0.5.0-alpha.4...v0.5.0) (2026-11-11)
 
