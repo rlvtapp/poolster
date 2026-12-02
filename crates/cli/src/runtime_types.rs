@@ -13,6 +13,8 @@ pub(super) struct Generate {
     pub(super) name: String,
     pub(super) version: String,
     pub(super) style: SdkClientStyle,
+    /// How a namespaced SDK groups operations (poolster_core::grouping).
+    pub(super) grouping: poolster_core::grouping::ResourceGrouping,
     pub(super) raw: bool,
     pub(super) typescript_transport: Option<TypeScriptTransport>,
     pub(super) client_name: Option<String>,

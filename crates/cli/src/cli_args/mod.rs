@@ -80,6 +80,7 @@ pub(super) fn parse(arguments: impl IntoIterator<Item = OsString>) -> Result<Act
         name: "API".into(),
         version: "0.1.0".into(),
         style: SdkClientStyle::Namespaced,
+        grouping: Default::default(),
         raw: false,
         typescript_transport: None,
         client_name: None,
@@ -157,6 +158,7 @@ pub(super) fn parse(arguments: impl IntoIterator<Item = OsString>) -> Result<Act
                 | "--name"
                 | "--sdk-version"
                 | "--client-style"
+                | "--grouping"
                 | "--typescript-transport"
                 | "--typescript-surface"
                 | "--typescript-client-name"
@@ -305,6 +307,10 @@ pub(super) fn parse(arguments: impl IntoIterator<Item = OsString>) -> Result<Act
                             "namespaced" | "idiomatic" => SdkClientStyle::Namespaced,
                             _ => bail!("--client-style must be flat or namespaced"),
                         }
+                    }
+                    "--grouping" => {
+                        options.grouping = poolster_core::grouping::ResourceGrouping::parse(&value)
+                            .context("--grouping")?;
                     }
                     "--typescript-surface" => {
                         options.raw = match value.as_str() {

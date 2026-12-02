@@ -134,7 +134,29 @@ artifact `output` paths must remain safe relative output paths.
 | `openapi` | Yes | OpenAPI source/compiler settings. |
 | `output.path` | Yes | Root directory that receives every configured package. |
 | `defaults.client_style` | No | Default `namespaced` or `flat` client surface for SDK packages. Defaults to `namespaced`. |
+| `defaults.grouping` | No | How a namespaced SDK groups operations; see [Grouping](#grouping). Defaults to `tag`. |
 | `packages` | Yes | One or more independently generated packages. |
+
+### Grouping
+
+`defaults.grouping` (or `--grouping`) decides the resources of a namespaced SDK:
+
+| Value | Groups by | For `GET /email/campaigns` tagged `Campaigns` (operationId `listEmailCampaigns`) |
+| --- | --- | --- |
+| `tag` (default) | The operation's first tag | `client.campaigns.list()` |
+| `path` | The first fixed path segment | `client.email.listCampaigns()` |
+| `nested` | The first path segment, then the tag | `client.email.campaigns.list()` |
+
+With `nested`, a tag that only repeats the segment (`/webhooks` tagged
+`Webhooks`) puts its methods on the first level: `client.webhooks.list()`.
+TypeScript nests; the other languages group a `nested` API by the first level,
+as with `path`, and say so when generating.
+
+Method names are the operationId without the resource's own name and without
+words that repeat the first path segment, in every language that shortens names
+(TypeScript, Python, Go, Rust, Java, PHP, Ruby): `listEmailCampaigns` on
+`campaigns` is `list`. When two operations would share a name, the later keeps
+its full operationId.
 
 ### `openapi`
 

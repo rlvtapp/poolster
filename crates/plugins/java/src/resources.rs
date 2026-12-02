@@ -53,16 +53,10 @@ fn is_version_segment(segment: &str) -> bool {
 }
 
 fn resource_method_name(operation: &Operation, resource: &str) -> String {
-    let operation_name = method_name(&operation.id);
-    let singular = resource.strip_suffix('s').unwrap_or(resource);
-    for suffix in [resource, singular] {
-        if let Some(method) = operation_name.strip_suffix(suffix) {
-            if !method.is_empty() {
-                return method_name(method);
-            }
-        }
-    }
-    operation_name
+    // One rule for every language (poolster_core::resource_naming).
+    method_name(&poolster_core::resource_naming::resource_method_name(
+        operation, resource,
+    ))
 }
 
 /// The generated `Client` keeps direct operations for migration. Reserve

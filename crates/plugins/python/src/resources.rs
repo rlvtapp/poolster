@@ -82,7 +82,7 @@ pub(super) fn render_resource_chunk(
         .unwrap_or(0);
     for operation in all_operations.iter().take(start) {
         let direct = python_identifier(&snake_case(&operation.id));
-        let preferred = resource_method_name(&direct, resource);
+        let preferred = resource_method_name(operation, resource);
         let previously_seen = *used_methods.get(&preferred).unwrap_or(&0);
         if previously_seen != 0 {
             used_methods.entry(direct).or_default();
@@ -91,7 +91,7 @@ pub(super) fn render_resource_chunk(
     }
     for operation in operations {
         let direct = python_identifier(&snake_case(&operation.id));
-        let preferred = resource_method_name(&direct, &attribute);
+        let preferred = resource_method_name(operation, &attribute);
         let seen = used_methods.entry(preferred.clone()).or_default();
         let method = if *seen == 0 {
             preferred
@@ -133,19 +133,11 @@ pub(super) fn render_resource_facade(resource: &str, chunks: usize) -> String {
     )
 }
 
-pub(super) fn resource_method_name(operation: &str, resource: &str) -> String {
-    let singular = resource.strip_suffix('s').unwrap_or(resource);
-    let method = operation
-        .strip_suffix(resource)
-        .or_else(|| operation.strip_suffix(singular))
-        .or_else(|| operation.strip_prefix(resource))
-        .unwrap_or(operation)
-        .trim_matches('_');
-    if method.is_empty() {
-        operation.into()
-    } else {
-        python_identifier(method)
-    }
+pub(super) fn resource_method_name(operation: &Operation, resource: &str) -> String {
+    // One rule for every language (poolster_core::resource_naming).
+    python_identifier(&snake_case(
+        &poolster_core::resource_naming::resource_method_name(operation, resource),
+    ))
 }
 
 /// Uses the resource name unless it would hide one of Client's direct

@@ -30,7 +30,7 @@ pub(crate) fn render_readme(api: &Api, crate_name: &str, config: &RenderOptions)
                     .map(|operation| direct_method_name(operation, config))
                     .collect::<Vec<_>>(),
             );
-            let method = resource_method_name(&rust_field_name(&operation.id), &resource);
+            let method = resource_method_name(operation, &resource);
             let input = if operation_has_parameters(operation) {
                 format!("{}::default()", operation_request_name(operation))
             } else {

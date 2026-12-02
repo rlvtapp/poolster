@@ -125,18 +125,9 @@ pub(crate) fn resource_accessor_name(resource: &str, direct_methods: &[String]) 
     }
 }
 
-pub(crate) fn resource_method_name(direct: &str, resource: &str) -> String {
-    let singular = resource.strip_suffix('s').unwrap_or(resource);
-    let method = direct
-        .strip_suffix(resource)
-        .or_else(|| direct.strip_suffix(singular))
-        .or_else(|| direct.strip_prefix(resource))
-        .map(|method| method.trim_matches('_'))
-        .filter(|method| !method.is_empty())
-        .unwrap_or(direct);
-    if method.starts_with("r#") {
-        method.into()
-    } else {
-        rust_field_name(method)
-    }
+pub(crate) fn resource_method_name(operation: &Operation, resource: &str) -> String {
+    // One rule for every language (poolster_core::resource_naming).
+    rust_field_name(&poolster_core::resource_naming::resource_method_name(
+        operation, resource,
+    ))
 }

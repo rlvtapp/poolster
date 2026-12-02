@@ -120,7 +120,7 @@ pub(crate) fn render_resource_files(
             .iter()
             .map(|operation| {
                 let direct = rust_field_name(&operation.id);
-                let preferred = resource_method_name(&direct, resource);
+                let preferred = resource_method_name(operation, resource);
                 let seen = used_methods.entry(preferred.clone()).or_default();
                 let method = if *seen == 0 { preferred } else { direct };
                 *seen += 1;

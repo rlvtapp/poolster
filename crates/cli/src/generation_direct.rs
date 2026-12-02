@@ -92,7 +92,32 @@ fn write_sdk(artifacts: &Path, options: &Generate, reporter: &Reporter) -> Resul
             }
         }
     }
-    let api = slice_api_paths(api, &options.path_selection)?;
+    let mut api = slice_api_paths(api, &options.path_selection)?;
+    poolster_core::grouping::apply_grouping(&mut api, options.grouping);
+    if options.grouping == poolster_core::grouping::ResourceGrouping::Nested {
+        // Only TypeScript nests so far; the others group by the first level.
+        let languages = options
+            .config_packages
+            .as_ref()
+            .map(|packages| {
+                packages
+                    .iter()
+                    .map(|package| package.language.clone())
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_else(|| options.languages.clone());
+        let flat = languages
+            .iter()
+            .filter(|language| !matches!(language.as_str(), "typescript" | "ts" | "mock" | "all"))
+            .cloned()
+            .collect::<std::collections::BTreeSet<_>>();
+        if !flat.is_empty() {
+            eprintln!(
+                "poolster: grouping \"nested\" nests resources in TypeScript; {} group by the first level, as with \"path\"",
+                flat.into_iter().collect::<Vec<_>>().join(", ")
+            );
+        }
+    }
     let security_schemes =
         poolster_input_openapi::openapi_sidecar::load_security_schemes(artifacts)?;
     let mut tree = poolster::generate_with_security_catalog(

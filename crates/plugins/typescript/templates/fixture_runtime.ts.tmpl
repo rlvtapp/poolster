@@ -18,7 +18,9 @@ export interface FixtureSchema {
   enum_values?: FixtureLiteral[];
   const_value?: FixtureLiteral;
   default?: FixtureLiteral;
-  constraints?: Record<string, string | number | boolean>;
+  // Bounds are numbers, strings or booleans; annotations kept here (example,
+  // examples, default) may be any JSON value and never constrain a fixture.
+  constraints?: Record<string, unknown>;
   extensions?: Record<string, unknown>;
   discriminator?: { property_name: string; mapping: Record<string, string> };
 }

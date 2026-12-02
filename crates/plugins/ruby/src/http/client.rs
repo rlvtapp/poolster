@@ -82,8 +82,21 @@ pub(crate) fn render_resource(api: &Api, resource: &str, operations: &[&Operatio
     let class = format!("{}Resource", pascal_case(resource));
     let mut out =
         format!("  class {class}\n    def initialize(client)\n      @client = client\n    end\n\n");
+    let mut used = std::collections::BTreeSet::new();
     for operation in operations {
-        let name = ruby_identifier(&snake_case(&operation.id));
+        // The client's own method, which the resource forwards to.
+        let direct = ruby_identifier(&snake_case(&operation.id));
+        // The shorter name every language shares (poolster_core::resource_naming),
+        // unless another operation on this resource already has it.
+        let preferred = ruby_identifier(&snake_case(
+            &poolster_core::resource_naming::resource_method_name(operation, resource),
+        ));
+        let name = if used.insert(preferred.clone()) {
+            preferred
+        } else {
+            used.insert(direct.clone());
+            direct.clone()
+        };
         let args = operation
             .parameters
             .iter()
@@ -132,12 +145,12 @@ pub(crate) fn render_resource(api: &Api, resource: &str, operations: &[&Operatio
         };
         let _ = writeln!(
             out,
-            "    def {name}({args})\n      @client.{name}({forwards})\n    end\n"
+            "    def {name}({args})\n      @client.{direct}({forwards})\n    end\n"
         );
         if pagination::render(api, operation).is_some() {
             let _ = writeln!(
                 out,
-                "    def {name}_pages({args}, &block)\n      @client.{name}_pages({forwards}, &block)\n    end\n"
+                "    def {name}_pages({args}, &block)\n      @client.{direct}_pages({forwards}, &block)\n    end\n"
             );
         }
     }

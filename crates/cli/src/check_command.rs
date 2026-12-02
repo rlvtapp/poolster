@@ -79,6 +79,8 @@ fn read_check_operations(artifacts: &Path) -> Result<Vec<CheckSidecarOperation>>
     .context("parse compiled operation order")?;
     order
         .into_iter()
+        // Webhooks are requests the API sends; they become models, not paths.
+        .filter(|key| !key.starts_with("WEBHOOK "))
         .map(|key| {
             let file = index
                 .get(&key)

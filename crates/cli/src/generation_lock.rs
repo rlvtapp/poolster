@@ -41,6 +41,9 @@ pub(super) struct GenerationReplayLock {
     pub(super) name: String,
     pub(super) version: String,
     pub(super) client_style: String,
+    /// Absent for `tag`, so earlier locks replay unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) grouping: Option<String>,
     pub(super) typescript_transport: Option<String>,
     pub(super) typescript_surface: String,
     pub(super) typescript_client_name: Option<String>,
@@ -91,6 +94,8 @@ struct GeneratedApiLock {
 #[derive(Debug, Serialize)]
 struct GenerationSettingsLock {
     client_style: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    grouping: Option<&'static str>,
     typescript_transport: Option<&'static str>,
     typescript_surface: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -148,6 +153,7 @@ pub(super) fn generation_lock(artifacts: &Path, options: &Generate, api: &Api) -
                 SdkClientStyle::Namespaced => "namespaced",
                 SdkClientStyle::Flat => "flat",
             },
+            grouping: (options.grouping != Default::default()).then(|| options.grouping.as_str()),
             typescript_transport: options
                 .typescript_transport
                 .map(|transport| match transport {
@@ -187,6 +193,8 @@ fn direct_generation_replay(options: &Generate) -> Option<GenerationReplayLock> 
                 SdkClientStyle::Namespaced => "namespaced".into(),
                 SdkClientStyle::Flat => "flat".into(),
             },
+            grouping: (options.grouping != Default::default())
+                .then(|| options.grouping.as_str().to_owned()),
             typescript_transport: options
                 .typescript_transport
                 .map(|transport| match transport {

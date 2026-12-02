@@ -2,6 +2,38 @@
 
 ## Unreleased
 
+### Added
+
+- `grouping` (`defaults.grouping` or `--grouping`) chooses how a namespaced SDK
+  groups operations: `tag` (default, unchanged), `path` (by the first path
+  segment: `client.email.listCampaigns()`) or `nested` (by that segment, then
+  the tag: `client.email.campaigns.list()`). TypeScript nests; other languages
+  group a nested API by the first level and say so. Recorded in the generation
+  lock so `poolster update` replays it.
+
+### Changed
+
+- Resource method names follow one rule in every language that shortens them
+  (TypeScript, Python, Go, Rust, Java, PHP and now Ruby): the operationId
+  without the resource's name and without words that repeat the first path
+  segment. `listEmailCampaigns` on `campaigns` was `listEmail` and is `list`;
+  `createCrmList` on `crm` is `createList`. The languages previously disagreed
+  (Go also stripped prefixes repeatedly; Java and PHP only suffixes).
+- Ruby groups resources by the operation's first tag, like every other
+  language, instead of always by the first path segment.
+
+### Fixed
+
+- OpenAPI 3.1 `webhooks` are no longer generated as callable operations (and no
+  longer fail `poolster check` as non-absolute paths). Each webhook's payload
+  becomes a model: an inline schema is named after its operationId in
+  PascalCase (`EventOrderPaid`, or `EventOrderPaidWebhook` if a component has
+  that name); a referenced component is used as is. The list is published as
+  the `poolster.openapi.webhooks` API annotation for plugins.
+- TypeScript fixtures type-check when a schema has a JSON Schema `examples`
+  array or an object example: fixture constraints accept any JSON annotation
+  value (examples never constrained generation).
+
 ## [0.5.0](https://github.com/rlvtapp/poolster/compare/v0.5.0-alpha.4...v0.5.0) (2026-11-11)
 
 ### Changed

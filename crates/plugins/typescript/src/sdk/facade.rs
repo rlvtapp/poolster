@@ -85,63 +85,82 @@ pub(crate) fn poolster_namespaced_sdk_client(
     root: &str,
     runtime_dir: &str,
 ) -> Result<Vec<GeneratedFile>> {
-    let mut groups: BTreeMap<String, Vec<(&Operation, String)>> = BTreeMap::new();
+    // A namespace's own methods, and (with `nested` grouping) its
+    // sub-resources: `client.email.send()`, `client.email.campaigns.list()`.
+    #[derive(Default)]
+    struct Namespace<'a> {
+        methods: Vec<(&'a Operation, String)>,
+        children: BTreeMap<String, Vec<(&'a Operation, String)>>,
+    }
+    let mut groups: BTreeMap<String, Namespace> = BTreeMap::new();
     for operation in &api.operations {
         let namespace = sdk_namespace(operation);
-        let method = sdk_method_name(operation, &namespace);
-        groups
-            .entry(namespace)
-            .or_default()
-            .push((operation, method));
+        let group = groups.entry(namespace.clone()).or_default();
+        match poolster_core::grouping::subresource(operation)
+            .map(lower_camel_identifier)
+            .filter(|child| !child.is_empty() && *child != namespace)
+        {
+            Some(child) => {
+                let method = sdk_method_name(operation, &child);
+                group
+                    .children
+                    .entry(child)
+                    .or_default()
+                    .push((operation, method));
+            }
+            None => {
+                let method = sdk_method_name(operation, &namespace);
+                group.methods.push((operation, method));
+            }
+        }
     }
 
     let mut client_types = Vec::new();
     let mut files = Vec::new();
-    for (namespace, operations) in &groups {
+    for (namespace, group) in &groups {
         let namespace_type = format!("{}Client", pascal_identifier(namespace));
         client_types.push((namespace.clone(), namespace_type.clone()));
-        let resolved_methods = resolved_resource_methods(operations);
-        let mut chunk_types = Vec::new();
-        for (index, chunk) in resolved_methods.chunks(BARREL_EXPORTS_PER_FILE).enumerate() {
-            let chunk_type = format!("{namespace_type}Operations{:04}", index + 1);
-            let chunk_file = format!("operations_{:04}", index + 1);
-            chunk_types.push((chunk_type.clone(), chunk_file.clone()));
-            files.push(GeneratedFile::new(
-                format!("{root}/resources/{namespace}/{chunk_file}.ts"),
-                render_namespaced_resource_chunk(chunk, &chunk_type, group_by_tag, runtime_dir),
-            )?);
+        // A sub-resource's accessor wins over a method of the same name.
+        let methods = resolved_resource_methods(&group.methods)
+            .into_iter()
+            .map(|(operation, name)| {
+                if group.children.contains_key(&name) {
+                    (operation, lower_camel_identifier(&operation.id))
+                } else {
+                    (operation, name)
+                }
+            })
+            .collect::<Vec<_>>();
+        let mut children = Vec::new();
+        for (child, operations) in &group.children {
+            let child_type = format!(
+                "{}{}Client",
+                pascal_identifier(namespace),
+                pascal_identifier(child)
+            );
+            let chunks = render_resource_class(
+                &mut files,
+                &format!("{root}/resources/{namespace}/{child}"),
+                &child_type,
+                &resolved_resource_methods(operations),
+                &[],
+                group_by_tag,
+                runtime_dir,
+                3,
+            )?;
+            debug_assert!(!chunks.is_empty());
+            children.push((child.clone(), child_type));
         }
-        let mut output = String::from(&format!(
-            "import type {{ ClientInstance }} from '../{runtime_dir}/client'\n"
-        ));
-        for (chunk_type, chunk_file) in &chunk_types {
-            output.push_str(&format!(
-                "import {{ {chunk_type} }} from './{namespace}/{chunk_file}'\n"
-            ));
-        }
-        output.push_str(&format!("\nexport interface {namespace_type} extends "));
-        output.push_str(
-            &chunk_types
-                .iter()
-                .map(|(chunk_type, _)| chunk_type.as_str())
-                .collect::<Vec<_>>()
-                .join(", "),
-        );
-        output.push_str(" {}\n\n");
-        output.push_str(&format!("export class {namespace_type} {{\n"));
-        output.push_str("  constructor(client: ClientInstance) {\n    Object.assign(this, ");
-        output.push_str(
-            &chunk_types
-                .iter()
-                .map(|(chunk_type, _)| format!("new {chunk_type}(client)"))
-                .collect::<Vec<_>>()
-                .join(", "),
-        );
-        output.push_str(")\n  }\n}\n");
-        files.push(GeneratedFile::new(
-            format!("{root}/resources/{namespace}.ts"),
-            output,
-        )?);
+        render_resource_class(
+            &mut files,
+            &format!("{root}/resources/{namespace}"),
+            &namespace_type,
+            &methods,
+            &children,
+            group_by_tag,
+            runtime_dir,
+            2,
+        )?;
     }
 
     let mut output = String::from(&format!(
@@ -171,6 +190,89 @@ pub(crate) fn poolster_namespaced_sdk_client(
     Ok(files)
 }
 
+/// One resource class at `{base}.ts`: its methods in chunks under `{base}/`
+/// and an accessor per child resource (`{base}/{child}.ts`). `depth` is how
+/// far `{base}/` sits below the package root.
+#[allow(clippy::too_many_arguments)]
+fn render_resource_class(
+    files: &mut Vec<GeneratedFile>,
+    base: &str,
+    class_type: &str,
+    methods: &[(&Operation, String)],
+    children: &[(String, String)],
+    group_by_tag: bool,
+    runtime_dir: &str,
+    depth: usize,
+) -> Result<Vec<(String, String)>> {
+    let directory = base.rsplit('/').next().unwrap_or(base);
+    let up = "../".repeat(depth - 1);
+    let mut chunk_types = Vec::new();
+    for (index, chunk) in methods.chunks(BARREL_EXPORTS_PER_FILE).enumerate() {
+        let chunk_type = format!("{class_type}Operations{:04}", index + 1);
+        let chunk_file = format!("operations_{:04}", index + 1);
+        chunk_types.push((chunk_type.clone(), chunk_file.clone()));
+        files.push(GeneratedFile::new(
+            format!("{base}/{chunk_file}.ts"),
+            render_namespaced_resource_chunk_at(
+                chunk,
+                &chunk_type,
+                group_by_tag,
+                runtime_dir,
+                depth,
+            ),
+        )?);
+    }
+    let mut output = String::from(&format!(
+        "import type {{ ClientInstance }} from '{up}{runtime_dir}/client'\n"
+    ));
+    for (chunk_type, chunk_file) in &chunk_types {
+        output.push_str(&format!(
+            "import {{ {chunk_type} }} from './{directory}/{chunk_file}'\n"
+        ));
+    }
+    for (child, child_type) in children {
+        output.push_str(&format!(
+            "import {{ {child_type} }} from './{directory}/{child}'\n"
+        ));
+    }
+    if chunk_types.is_empty() {
+        output.push('\n');
+    } else {
+        output.push_str(&format!(
+            "\nexport interface {class_type} extends {} {{}}\n\n",
+            chunk_types
+                .iter()
+                .map(|(chunk_type, _)| chunk_type.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+    output.push_str(&format!("export class {class_type} {{\n"));
+    for (child, child_type) in children {
+        output.push_str(&format!("  readonly {child}: {child_type}\n"));
+    }
+    if !children.is_empty() {
+        output.push('\n');
+    }
+    output.push_str("  constructor(client: ClientInstance) {\n");
+    if !chunk_types.is_empty() {
+        output.push_str(&format!(
+            "    Object.assign(this, {})\n",
+            chunk_types
+                .iter()
+                .map(|(chunk_type, _)| format!("new {chunk_type}(client)"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+    for (child, child_type) in children {
+        output.push_str(&format!("    this.{child} = new {child_type}(client)\n"));
+    }
+    output.push_str("  }\n}\n");
+    files.push(GeneratedFile::new(format!("{base}.ts"), output)?);
+    Ok(chunk_types)
+}
+
 pub(crate) fn resolved_resource_methods<'a>(
     operations: &'a [(&'a Operation, String)],
 ) -> Vec<(&'a Operation, String)> {
@@ -189,14 +291,18 @@ pub(crate) fn resolved_resource_methods<'a>(
         .collect()
 }
 
-pub(crate) fn render_namespaced_resource_chunk(
+/// `depth`: how far the chunk's directory sits below the package root
+/// (`resources/email` is 2, `resources/email/campaigns` 3).
+fn render_namespaced_resource_chunk_at(
     operations: &[(&Operation, String)],
     class_name: &str,
     group_by_tag: bool,
     runtime_dir: &str,
+    depth: usize,
 ) -> String {
+    let up = "../".repeat(depth);
     let mut output = String::from(&format!(
-        "import type {{ ClientInstance }} from '../../{runtime_dir}/client'\n"
+        "import type {{ ClientInstance }} from '{up}{runtime_dir}/client'\n"
     ));
     for (operation, _) in operations {
         let function = lower_camel_identifier(&operation.id);
@@ -207,9 +313,9 @@ pub(crate) fn render_namespaced_resource_chunk(
             String::new()
         };
         let path = if group.is_empty() {
-            format!("../../clients/{module}")
+            format!("{up}clients/{module}")
         } else {
-            format!("../../clients/{group}/{module}")
+            format!("{up}clients/{group}/{module}")
         };
         output.push_str(&format!("import {{ {function} }} from '{path}'\n"));
     }
@@ -267,21 +373,7 @@ pub(crate) fn sdk_namespace(operation: &Operation) -> String {
 }
 
 pub(crate) fn sdk_method_name(operation: &Operation, namespace: &str) -> String {
-    let function = lower_camel_identifier(&operation.id);
-    let singular = namespace.strip_suffix('s').unwrap_or(namespace);
-    let candidates = [pascal_identifier(namespace), pascal_identifier(singular)];
-    for candidate in candidates {
-        if let Some(method) = function.strip_suffix(&candidate) {
-            if !method.is_empty() {
-                return method.into();
-            }
-        }
-    }
-    let prefix = lower_camel_identifier(namespace);
-    if let Some(method) = function.strip_prefix(&prefix) {
-        if !method.is_empty() {
-            return lower_camel_identifier(method);
-        }
-    }
-    function
+    // One rule for every language (poolster_core::resource_naming).
+    // A property name, so a reserved word (`delete`) needs no escaping.
+    poolster_core::resource_naming::resource_method_name(operation, namespace)
 }

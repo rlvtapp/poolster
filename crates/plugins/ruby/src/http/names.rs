@@ -3,12 +3,23 @@ use super::*;
 pub(crate) fn resource_operations(api: &Api) -> BTreeMap<String, Vec<&Operation>> {
     let mut groups = BTreeMap::new();
     for operation in &api.operations {
+        // The first tag, as every other language groups; else the first path
+        // segment.
         let resource = operation
-            .path
-            .trim_matches('/')
-            .split('/')
-            .next()
-            .filter(|part| !part.is_empty())
+            .annotations
+            .get("tags")
+            .and_then(serde_json::Value::as_array)
+            .and_then(|tags| tags.first())
+            .and_then(serde_json::Value::as_str)
+            .filter(|tag| !tag.trim().is_empty())
+            .or_else(|| {
+                operation
+                    .path
+                    .trim_matches('/')
+                    .split('/')
+                    .next()
+                    .filter(|part| !part.is_empty())
+            })
             .unwrap_or("default");
         groups
             .entry(snake_case(resource))

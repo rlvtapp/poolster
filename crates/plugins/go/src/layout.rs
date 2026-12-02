@@ -63,7 +63,7 @@ pub(super) fn generate(
                 }
                 for operation in operations {
                     let direct = go_type_name(&operation.id);
-                    let preferred = resource_method_name(&direct, resource);
+                    let preferred = resource_method_name(operation, resource);
                     let mut method = preferred;
                     if !used.insert(method.clone()) {
                         method = direct.clone();

@@ -138,6 +138,12 @@ fn replay_generate_options(replay: GenerationReplayLock, output: PathBuf) -> Res
         name: replay.name,
         version: replay.version,
         style,
+        grouping: replay
+            .grouping
+            .as_deref()
+            .map(poolster_core::grouping::ResourceGrouping::parse)
+            .transpose()?
+            .unwrap_or_default(),
         raw: replay.typescript_surface == "raw",
         typescript_transport,
         client_name: replay.typescript_client_name,

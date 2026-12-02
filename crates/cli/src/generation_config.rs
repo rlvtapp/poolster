@@ -71,6 +71,13 @@ pub(super) fn load_config_options(
     validate_path_selection(&config.openapi.paths)?;
     config_defaults::apply(&mut config)?;
     let style = parse_style(config.defaults.client_style.as_deref())?;
+    let grouping = config
+        .defaults
+        .grouping
+        .as_deref()
+        .map(poolster_core::grouping::ResourceGrouping::parse)
+        .transpose()?
+        .unwrap_or_default();
     let output = config_path(base, config.output.path.clone());
     for package in &mut config.packages {
         GeneratedFile::new(&package.path, "")?;
@@ -156,6 +163,7 @@ pub(super) fn load_config_options(
         name: config.openapi.name,
         version: config.openapi.version,
         style,
+        grouping,
         raw: false,
         typescript_transport: None,
         client_name: None,

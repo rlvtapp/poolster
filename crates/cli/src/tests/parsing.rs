@@ -217,6 +217,7 @@ fn update_detects_unchanged_local_direct_input() {
         name: "API".into(),
         version: "1".into(),
         client_style: "namespaced".into(),
+        grouping: None,
         typescript_transport: None,
         typescript_surface: "client".into(),
         typescript_client_name: None,
@@ -231,6 +232,26 @@ fn update_detects_unchanged_local_direct_input() {
     assert!(replay_input_is_unchanged(&replay, &input).unwrap());
     std::fs::write(&source, "openapi: 3.1.1\n").unwrap();
     assert!(!replay_input_is_unchanged(&replay, &input).unwrap());
+}
+
+#[test]
+fn parses_grouping() {
+    let Action::Generate(options) = parse(arguments(
+        "generate api.json -o out -l typescript --grouping nested",
+    ))
+    .unwrap() else {
+        panic!()
+    };
+    assert_eq!(
+        options.grouping,
+        poolster_core::grouping::ResourceGrouping::Nested
+    );
+    assert!(
+        parse(arguments(
+            "generate api.json -o out -l typescript --grouping deep"
+        ))
+        .is_err()
+    );
 }
 
 #[test]

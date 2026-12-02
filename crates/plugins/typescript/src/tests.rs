@@ -143,6 +143,60 @@ fn namespaced_sdk_keeps_the_root_facade_small_and_splits_resources() {
 }
 
 #[test]
+fn nested_grouping_gives_products_their_resources() {
+    let op = |id: &str, path: &str, tag: &str| Operation {
+        id: id.into(),
+        method: HttpMethod::Get,
+        path: path.into(),
+        annotations: std::collections::BTreeMap::from([("tags".into(), serde_json::json!([tag]))]),
+        ..Operation::default()
+    };
+    let mut source = api();
+    source.operations = vec![
+        op("listEmailCampaigns", "/email/campaigns", "Campaigns"),
+        op(
+            "scheduleEmailCampaign",
+            "/email/campaigns/{id}/schedule",
+            "Campaigns",
+        ),
+        op("sendEmail", "/email/emails", "Sends"),
+        op("listWebhooks", "/webhooks", "Webhooks"),
+    ];
+    poolster_core::grouping::apply_grouping(
+        &mut source,
+        poolster_core::grouping::ResourceGrouping::Nested,
+    );
+    let tree = Packages::new()
+        .package(package("ts").with(sdk().namespaced()))
+        .generate(&source, None)
+        .unwrap();
+    let root = tree.get("ts/client.ts").unwrap();
+    assert!(root.contains("readonly email: EmailClient"));
+    assert!(root.contains("readonly webhooks: WebhooksClient"));
+    let email = tree.get("ts/resources/email.ts").unwrap();
+    assert!(email.contains("readonly campaigns: EmailCampaignsClient"));
+    assert!(email.contains("import { EmailCampaignsClient } from './email/campaigns.js'"));
+    assert!(email.contains("import type { ClientInstance } from '../.poolster/client.js'"));
+    let campaigns = tree.get("ts/resources/email/campaigns.ts").unwrap();
+    assert!(campaigns.contains("import type { ClientInstance } from '../../.poolster/client.js'"));
+    let methods = tree
+        .get("ts/resources/email/campaigns/operations_0001.ts")
+        .unwrap();
+    assert!(methods.contains("readonly list: typeof listEmailCampaigns"));
+    assert!(methods.contains("readonly schedule: typeof scheduleEmailCampaign"));
+    assert!(methods.contains("from '../../../clients/"));
+    let sends = tree
+        .get("ts/resources/email/sends/operations_0001.ts")
+        .unwrap();
+    assert!(sends.contains("readonly send: typeof sendEmail"));
+    // Webhooks only repeats its segment: its methods sit on the first level.
+    let webhooks = tree
+        .get("ts/resources/webhooks/operations_0001.ts")
+        .unwrap();
+    assert!(webhooks.contains("readonly list: typeof listWebhooks"));
+}
+
+#[test]
 fn large_sdk_uses_bounded_barrels_and_composed_resource_chunks() {
     let mut source = api();
     source.operations = (0..101)

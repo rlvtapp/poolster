@@ -290,7 +290,7 @@ transport=lambda do |request|
 end
 client=PagingSdk::Client.new(base_url:'https://example.invalid',transport:transport)
 raise unless client.list_items_pages.to_a.length==3 && seen==[1,2,3]
-seen.clear;raise unless client.items.list_items_pages(page:0,limit:2).to_a.length==1 && seen==[0]
+seen.clear;raise unless client.items.list_pages(page:0,limit:2).to_a.length==1 && seen==[0]
 [true,-1,1.5].each do |bad|
  begin;client.list_items_pages(page:bad).to_a;raise 'bad page accepted';rescue ArgumentError;end
 end

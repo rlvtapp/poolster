@@ -38,6 +38,11 @@
         "client_style": {
           "$ref": "#/$defs/clientStyle"
         },
+        "grouping": {
+          "enum": ["tag", "path", "nested"],
+          "default": "tag",
+          "description": "How a namespaced SDK groups operations: by first tag (client.campaigns.list()), by first path segment (client.email.listCampaigns()), or by path segment and then tag (client.email.campaigns.list()). Only TypeScript nests; other languages group nested APIs by the first level."
+        },
         "layout": {
           "$ref": "#/$defs/sourceLayout",
           "description": "Shared layout for plugins supporting configurable source layouts. Plugin settings override package settings, which override project defaults."

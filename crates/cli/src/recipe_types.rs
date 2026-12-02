@@ -163,6 +163,8 @@ pub(super) struct OutputConfig {
 #[serde(deny_unknown_fields)]
 pub(super) struct DefaultsConfig {
     pub(super) client_style: Option<String>,
+    /// `tag` (default), `path` or `nested`: see poolster_core::grouping.
+    pub(super) grouping: Option<String>,
     pub(super) layout: Option<poolster_core::SourceLayout>,
     pub(super) source_quality: Option<poolster_core::SourceQuality>,
 }

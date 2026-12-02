@@ -62,7 +62,7 @@ pub(super) fn render_readme(
                 let resource = resource_name(operation);
                 let resources = resource_operations(api);
                 let attribute = resource_attribute(&resource, &resources[&resource]);
-                let method = resource_method_name(&name, &attribute);
+                let method = resource_method_name(operation, &attribute);
                 format!("{attribute}.{method}")
             } else {
                 name

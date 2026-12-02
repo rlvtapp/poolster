@@ -226,12 +226,19 @@ pub fn load_operations(output_dir: &Path, name: String, version: String) -> Resu
     let index: BTreeMap<String, String> = read_json(&output_dir.join("operations.json"))?;
     let order: Vec<String> = read_json(&output_dir.join("operations-order.json"))?;
     let mut operations = Vec::with_capacity(order.len());
+    let mut webhooks = Vec::new();
 
     for key in order {
         let file = index
             .get(&key)
             .with_context(|| format!("sidecar operation index is missing {key:?}"))?;
         let document: SidecarOperation = read_json(&output_dir.join("operations").join(file))?;
+        // OpenAPI 3.1 `webhooks` are requests the API sends, not ones a client
+        // makes: their payloads become models, never callable operations.
+        if document.kind == WEBHOOK_KIND {
+            webhooks.push(document);
+            continue;
+        }
         let mut annotations = document.extensions;
         if !document.kind.is_empty() {
             annotations.insert(
@@ -374,13 +381,20 @@ pub fn load_operations(output_dir: &Path, name: String, version: String) -> Resu
     }
 
     let document: SidecarSchemas = read_json(&output_dir.join("schemas.json"))?;
-    let schemas = document
+    let mut schemas: Vec<Schema> = document
         .schemas
         .iter()
         .map(|schema| Schema::new(schema.name.clone(), convert_value(&schema.schema)))
         .collect();
 
     let mut annotations = BTreeMap::new();
+    let webhook_models = webhook_models(webhooks, &mut schemas)?;
+    if !webhook_models.is_empty() {
+        annotations.insert(
+            "poolster.openapi.webhooks".into(),
+            serde_json::to_value(webhook_models)?,
+        );
+    }
     let metadata_path = output_dir.join("api-metadata.json");
     if metadata_path.exists() {
         let metadata: poolster_core::openapi32::ApiMetadata = read_json(&metadata_path)?;
@@ -417,6 +431,87 @@ pub fn load_operations(output_dir: &Path, name: String, version: String) -> Resu
         serde_json::to_value(report)?,
     );
     Ok(api)
+}
+
+const WEBHOOK_KIND: &str = "webhook";
+
+/// One OpenAPI webhook as models see it: its name in the document, the
+/// operationId it was given, and the model its payload is.
+#[derive(Debug, serde::Serialize)]
+struct WebhookModel {
+    name: String,
+    operation_id: String,
+    method: String,
+    schema: String,
+}
+
+/// Each webhook's JSON payload as a named model. A referenced component is
+/// already one; an inline payload is named after the webhook's operationId
+/// (`event_order_paid` → `EventOrderPaid`), or its name, in PascalCase, with
+/// `Webhook` added when a component already has that name.
+fn webhook_models(
+    webhooks: Vec<SidecarOperation>,
+    schemas: &mut Vec<Schema>,
+) -> Result<Vec<WebhookModel>> {
+    let mut models = Vec::with_capacity(webhooks.len());
+    for webhook in webhooks {
+        let Some(payload) = webhook.request_body.as_ref().and_then(|body| {
+            body.media_types
+                .iter()
+                .find(|media| is_json_media(&media.content_type))
+                .or_else(|| body.media_types.first())
+                .and_then(content_schema)
+        }) else {
+            continue;
+        };
+        let schema = match payload.kind.reference_name() {
+            Some(name) => name.to_string(),
+            None => {
+                let base = pascal_case(if webhook.operation_id.is_empty() {
+                    &webhook.path
+                } else {
+                    &webhook.operation_id
+                });
+                let mut name = base.clone();
+                if schemas.iter().any(|schema| schema.name == name) {
+                    name = format!("{base}Webhook");
+                }
+                anyhow::ensure!(
+                    !schemas.iter().any(|schema| schema.name == name),
+                    "webhook {:?} payload model {name:?} collides with a component schema; give the webhook a distinct operationId",
+                    webhook.path
+                );
+                schemas.push(Schema::new(name.clone(), payload));
+                name
+            }
+        };
+        models.push(WebhookModel {
+            name: webhook.path,
+            operation_id: webhook.operation_id,
+            method: webhook.method,
+            schema,
+        });
+    }
+    Ok(models)
+}
+
+fn is_json_media(content_type: &str) -> bool {
+    let essence = content_type.split(';').next().unwrap_or_default().trim();
+    essence == "application/json" || essence.ends_with("+json")
+}
+
+fn pascal_case(value: &str) -> String {
+    value
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(|word| {
+            let mut chars = word.chars();
+            chars
+                .next()
+                .map(|first| first.to_ascii_uppercase().to_string() + chars.as_str())
+                .unwrap_or_default()
+        })
+        .collect()
 }
 
 // Some public documents reuse operationId across distinct wire endpoints.
@@ -795,6 +890,59 @@ mod tests {
                 .unwrap()
                 .schemas
                 .is_empty()
+        );
+    }
+
+    #[test]
+    fn webhooks_become_models_not_operations() {
+        let temp = tempfile::tempdir().unwrap();
+        let operations = temp.path().join("operations");
+        fs::create_dir_all(&operations).unwrap();
+        fs::write(
+            temp.path().join("operations.json"),
+            r#"{"GET /orders":"list.json","WEBHOOK POST order.paid":"webhook_paid.json","WEBHOOK order.paid":"webhook_paid.json","WEBHOOK POST order.refunded":"webhook_refunded.json"}"#,
+        )
+        .unwrap();
+        fs::write(
+            temp.path().join("operations-order.json"),
+            r#"["GET /orders","WEBHOOK POST order.paid","WEBHOOK POST order.refunded"]"#,
+        )
+        .unwrap();
+        fs::write(
+            operations.join("list.json"),
+            r#"{"kind":"operation","path":"/orders","method":"GET","operation_id":"listOrders"}"#,
+        )
+        .unwrap();
+        // An inline payload, named after its operationId.
+        fs::write(operations.join("webhook_paid.json"), r#"{"kind":"webhook","path":"order.paid","method":"POST","operation_id":"event_order_paid","request_body":{"required":true,"media_types":[{"content_type":"application/json","schema_definition":{"type":"object","required":["type"],"properties":{"type":{"type":"string","const":"order.paid"}}}}]}}"#).unwrap();
+        // A referenced payload keeps its component.
+        fs::write(operations.join("webhook_refunded.json"), r##"{"kind":"webhook","path":"order.refunded","method":"POST","operation_id":"event_order_refunded","request_body":{"media_types":[{"content_type":"application/json","schema_definition":{"$ref":"#/components/schemas/Refund"}}]}}"##).unwrap();
+        fs::write(temp.path().join("schemas.json"), r#"{"schemas":[{"name":"Refund","schema":{"type":"object"}},{"name":"EventOrderPaid","schema":{"type":"string"}}]}"#).unwrap();
+        let api = load_operations(temp.path(), "Orders".into(), "1".into()).unwrap();
+        assert_eq!(
+            api.operations
+                .iter()
+                .map(|op| op.id.as_str())
+                .collect::<Vec<_>>(),
+            ["listOrders"]
+        );
+        // The component already named EventOrderPaid keeps its name.
+        let names = api
+            .schemas
+            .iter()
+            .map(|schema| schema.name.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(names, ["Refund", "EventOrderPaid", "EventOrderPaidWebhook"]);
+        assert!(matches!(
+            api.schemas[2].value.kind,
+            SchemaKind::Object { .. }
+        ));
+        assert_eq!(
+            api.annotations["poolster.openapi.webhooks"],
+            serde_json::json!([
+                {"name":"order.paid","operation_id":"event_order_paid","method":"POST","schema":"EventOrderPaidWebhook"},
+                {"name":"order.refunded","operation_id":"event_order_refunded","method":"POST","schema":"Refund"}
+            ])
         );
     }
 

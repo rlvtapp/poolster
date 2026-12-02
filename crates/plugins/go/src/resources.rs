@@ -70,22 +70,11 @@ pub(super) fn resource_facade_names(
     names
 }
 
-pub(super) fn resource_method_name(operation: &str, resource: &str) -> String {
-    let singular = resource.strip_suffix('s').unwrap_or(resource);
-    let mut method = operation;
-    while let Some(shorter) = method
-        .strip_prefix(resource)
-        .or_else(|| method.strip_prefix(singular))
-        .filter(|value| !value.is_empty() && value.len() < method.len())
-    {
-        method = shorter;
-    }
-    method
-        .strip_suffix(resource)
-        .or_else(|| method.strip_suffix(singular))
-        .filter(|method| !method.is_empty())
-        .unwrap_or(method)
-        .into()
+pub(super) fn resource_method_name(operation: &Operation, resource: &str) -> String {
+    // One rule for every language (poolster_core::resource_naming).
+    go_type_name(&poolster_core::resource_naming::resource_method_name(
+        operation, resource,
+    ))
 }
 
 pub(super) fn render_namespaced_operation(
